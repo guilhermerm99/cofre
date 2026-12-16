@@ -38,6 +38,7 @@ async function connect(uid: string, room = 'call-1', exp = Date.now() + 60_000) 
   const inbox: Msg[] = [];
   const waiters: ((m: Msg) => void)[] = [];
   ws.addEventListener('message', (e) => {
+    if (String(e.data) === 'pong') return; // resposta automática ao ping
     const m = JSON.parse(String(e.data)) as Msg;
     const w = waiters.shift();
     if (w) w(m); else inbox.push(m);

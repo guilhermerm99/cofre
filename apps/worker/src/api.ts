@@ -1,4 +1,5 @@
 import { DT, replay } from '@cofre/core';
+import { DiscordUnavailable } from './discordHttp';
 import { recordMessage, type RecordMessage } from './records';
 import { signTicket, TICKET_TTL_MS } from './ticket';
 import type { DiscordClient, Player, Repo, Run } from './types';
@@ -16,7 +17,7 @@ export type Deps = {
 };
 
 const IDENTITY_TTL_MS = 5 * 60_000;
-const RUNS_PER_HOUR = 30;
+const RUNS_PER_HOUR = 120;
 const MAX_GAME_MS = 30 * 60_000;
 const MAX_TICKS = Math.ceil(MAX_GAME_MS / 1000 / DT);
 const DURATION_SLACK_S = 2;
@@ -179,6 +180,7 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return await route(req, deps);
   } catch (e) {
     if (e instanceof HttpError) return json(e.status, { error: e.code });
+    if (e instanceof DiscordUnavailable) return json(503, { error: 'discord_unavailable' });
     console.error('erro inesperado na API', e);
     return json(500, { error: 'internal' });
   }

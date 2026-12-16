@@ -87,3 +87,22 @@ test('envia o estado da partida para a sala nos eventos', async () => {
   expect(playing.length).toBeGreaterThanOrEqual(3); // início + 2 acertos (+ erros)
   expect(sent.at(-1)).toMatchObject({ status: 'over', score: app.game!.score, lives: 0 });
 });
+
+import { ApiError } from '../src/api';
+
+test.each([
+  [new ApiError(429, 'too_many_runs'), 'MUITAS PARTIDAS: ESPERE UM POUCO'],
+  [new ApiError(503, 'discord_unavailable'), 'DISCORD INSTAVEL: TENTE DE NOVO'],
+  [new TypeError('Failed to fetch'), 'SEM CONEXAO COM O SERVIDOR'],
+])('mensagem clara quando não consegue iniciar a partida (%s)', async (err, msg) => {
+  const s: Services = {
+    startRun: async () => { throw err; },
+    finishRun: async () => ({ score: 0, safes: 0, position: null }),
+    leaderboard: async () => ({ top: [], me: { position: null, best: null } }),
+  };
+  const app = new App(fakeCtx, silent, s);
+  app.press(160, 60);
+  await flush();
+  expect(app.screen).toBe('title');
+  expect(app.startError).toBe(msg);
+});

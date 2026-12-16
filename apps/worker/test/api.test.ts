@@ -95,11 +95,20 @@ describe('runs', () => {
     expect(r.json.seed).toBe(4242);
     expect(typeof r.json.runId).toBe('string');
   });
-  test('limite de 30 runs por hora', async () => {
-    for (let i = 0; i < 30; i++) expect((await call('POST', '/api/runs', 'tok_a')).status).toBe(200);
+  test('limite de 120 runs por hora', async () => {
+    for (let i = 0; i < 120; i++) expect((await call('POST', '/api/runs', 'tok_a')).status).toBe(200);
     expect((await call('POST', '/api/runs', 'tok_a')).status).toBe(429);
     clock += 3_600_000 + 1;
     expect((await call('POST', '/api/runs', 'tok_a')).status).toBe(200);
+  });
+});
+
+describe('Discord indisponível', () => {
+  test('rate limit ou queda do Discord dá 503, não 401 (evita novo login à toa)', async () => {
+    const { DiscordUnavailable } = await import('../src/discordHttp');
+    deps.discord = { ...discord, me: async () => { throw new DiscordUnavailable(429); }, exchangeCode: discord.exchangeCode, guildIds: discord.guildIds } as never;
+    const r = await call('POST', '/api/runs', 'tok_a');
+    expect(r).toEqual({ status: 503, json: { error: 'discord_unavailable' } });
   });
 });
 

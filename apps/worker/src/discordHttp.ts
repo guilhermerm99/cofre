@@ -2,6 +2,11 @@ import type { DiscordClient, Player } from './types';
 
 const API = 'https://discord.com/api/v10';
 
+/** Discord fora do ar ou limitando requisições (429/5xx/rede): não é problema do token do jogador. */
+export class DiscordUnavailable extends Error {
+  constructor(readonly status: number) { super(`discord indisponível (${status})`); }
+}
+
 export class DiscordHttp implements DiscordClient {
   constructor(
     private readonly clientId: string,
@@ -19,12 +24,14 @@ export class DiscordHttp implements DiscordClient {
         // Só status e corpo de erro do Discord (ex.: {"error":"invalid_client"}); nunca tokens ou segredos.
         const body = (await res.text().catch(() => '')).slice(0, 300);
         console.warn(`discord ${path} respondeu ${res.status}: ${body}`);
+        if (res.status === 429 || res.status >= 500) throw new DiscordUnavailable(res.status);
         return null;
       }
       return (await res.json()) as T;
     } catch (e) {
+      if (e instanceof DiscordUnavailable) throw e;
       console.warn(`discord ${path} falhou: ${String(e)}`);
-      return null;
+      throw new DiscordUnavailable(0);
     }
   }
 

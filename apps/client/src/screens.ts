@@ -47,6 +47,7 @@ export class App {
   private board: Leaderboard | null = null;
   private boardError = false;
   private message: string | null = null;
+  private readonly notice: string | null;
   private img: ImageData;
 
   constructor(
@@ -56,7 +57,7 @@ export class App {
     notice: string | null = null,
   ) {
     this.img = ctx.createImageData(W, H);
-    this.message = notice;
+    this.notice = notice;
   }
 
   update(dt: number): void {
@@ -210,7 +211,8 @@ export class App {
     const blink = Math.floor(this.time * 2) % 2 === 0;
     const label = this.screen === 'starting' ? 'CONECTANDO...' : 'TOQUE PARA JOGAR';
     if (this.screen === 'starting' || blink) drawText(ctx, label, 160, 136, C.white, 1, 'center');
-    if (this.message) drawText(ctx, this.message, 160, 160, C.red, 1, 'center');
+    const msg = this.message ?? this.notice;
+    if (msg) drawText(ctx, msg, 160, 160, C.red, 1, 'center');
     if (this.services) button(ctx, RANKING_BTN, 'RANKING');
   }
 
@@ -229,6 +231,7 @@ export class App {
       drawText(ctx, 'TOQUE PARA JOGAR', 160, 154, C.white, 1, 'center');
     }
     if (this.services) button(ctx, RANKING_BTN, 'RANKING');
+    else if (this.notice) drawText(ctx, this.notice, 160, 180, C.red, 1, 'center');
   }
 
   private renderRanking(): void {

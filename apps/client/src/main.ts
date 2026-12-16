@@ -62,13 +62,19 @@ function drawScanlines(ctx: CanvasRenderingContext2D, vp: Viewport): void {
   }
 }
 
+/** Código curto do erro de login, só com caracteres que a fonte bitmap desenha. */
+function loginErrorCode(e: unknown): string {
+  const raw = e instanceof Error ? e.message : typeof e === 'object' && e && 'code' in e ? `RPC ${String((e as { code: unknown }).code)}` : String(e);
+  return raw.toUpperCase().normalize('NFD').replace(/[^A-Z0-9 :.\-\/]/g, '').slice(0, 34) || 'ERRO NO LOGIN';
+}
+
 async function start(): Promise<void> {
   try {
     const session = await initDiscord();
     boot(session ? new ApiClient({ token: session.token, reauth: session.reauth }) : null);
   } catch (e) {
     console.error('login no Discord falhou', e);
-    boot(null, 'SEM RANKING: ERRO NO LOGIN');
+    boot(null, `SEM RANKING: ${loginErrorCode(e)}`);
   }
 }
 

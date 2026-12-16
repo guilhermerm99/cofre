@@ -54,8 +54,10 @@ export default {
 /** Envia ao webhook do canal; falha só gera log e nunca afeta a partida. */
 async function postWebhook(url: string, msg: RecordMessage): Promise<void> {
   try {
-    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) });
-    if (!res.ok) console.warn(`webhook de recorde respondeu ${res.status}`);
+    const res = await fetch(`${url}${url.includes('?') ? '&' : '?'}wait=true`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) });
+    // Status e canal de destino ajudam a diagnosticar webhook errado sem expor a URL (que é secreta).
+    if (!res.ok) console.warn(`webhook de recorde respondeu ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
+    else console.log(`webhook de recorde enviado (${res.status})`);
   } catch (e) {
     console.warn(`webhook de recorde falhou: ${String(e)}`);
   }

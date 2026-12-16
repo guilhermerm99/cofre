@@ -5,7 +5,8 @@ import { RoomClient, type RosterEntry } from './room';
 import { bindInput } from './input';
 import { App } from './screens';
 import type { Services } from './services';
-import { fitViewport, type Viewport } from './viewport';
+import { drawBoard } from './render/board';
+import { BOARD_W, boardLayout, fitViewport, type Viewport } from './viewport';
 
 const W = 320, H = 240;
 
@@ -17,10 +18,16 @@ export function boot(services: Services | null, notice: string | null = null, on
   low.height = H;
   const lowCtx = low.getContext('2d')!;
 
+  const boardCanvas = document.createElement('canvas');
+  boardCanvas.width = BOARD_W;
+  boardCanvas.height = H;
+  const boardCtx = boardCanvas.getContext('2d')!;
   const app = new App(lowCtx, new Sfx(), services, notice);
   if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
   onReady?.(app);
   let vp: Viewport = fitViewport(W, H);
+  /** Retângulo onde o jogo é desenhado (desloca para a esquerda quando o placar fica ao lado). */
+  let game: Viewport = vp;
 
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
@@ -35,19 +42,26 @@ export function boot(services: Services | null, notice: string | null = null, on
     const r = view.getBoundingClientRect();
     const px = ((cx - r.left) / r.width) * view.width;
     const py = ((cy - r.top) / r.height) * view.height;
-    return [((px - vp.x) / vp.width) * W, ((py - vp.y) / vp.height) * H];
+    return [((px - game.x) / game.width) * W, ((py - game.y) / game.height) * H];
   }, (x, y) => app.press(x, y));
 
   let last = performance.now();
   const frame = (t: number) => {
     app.update((t - last) / 1000);
     last = t;
+    const layout = app.roster.length >= 2 ? boardLayout(view.width, view.height, vp) : { mode: 'overlay' as const };
+    game = layout.mode === 'side' ? { ...vp, x: layout.gameX } : vp;
+    app.boardMode = layout.mode;
     app.render();
     viewCtx.imageSmoothingEnabled = false;
     viewCtx.fillStyle = '#3b0c14';
     viewCtx.fillRect(0, 0, view.width, view.height);
-    viewCtx.drawImage(low, vp.x, vp.y, vp.width, vp.height);
-    drawScanlines(viewCtx, vp);
+    viewCtx.drawImage(low, game.x, game.y, game.width, game.height);
+    drawScanlines(viewCtx, game);
+    if (layout.mode === 'side') {
+      drawBoard(boardCtx, app.roster, app.meUid, 'side');
+      viewCtx.drawImage(boardCanvas, layout.x, layout.y, layout.width, layout.height);
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

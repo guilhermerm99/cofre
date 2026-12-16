@@ -4,6 +4,7 @@ import { lerpAngle } from './interp';
 import { FixedLoop } from './loop';
 import { drawDial } from './render/dial';
 import { drawText, textWidth } from './render/font';
+import { callPosition, drawBoard } from './render/board';
 import { drawHud } from './render/hud';
 import { C } from './render/palette';
 import type { ClientMsg, PlayerStatus, RosterEntry } from './room';
@@ -76,6 +77,8 @@ export class App {
   /** Jogadores da sala (placar ao vivo) e o id do jogador local. */
   roster: RosterEntry[] = [];
   meUid: string | null = null;
+  /** Definido pelo main conforme o espaço da tela. */
+  boardMode: 'side' | 'overlay' = 'overlay';
   setRoster(players: RosterEntry[], meUid: string | null): void {
     this.roster = players;
     this.meUid = meUid;
@@ -254,6 +257,7 @@ export class App {
     }
     if (this.screen === 'title' || this.screen === 'starting') this.renderTitle();
     if (this.screen === 'gameover') this.renderGameOver();
+    if (this.boardMode === 'overlay') drawBoard(ctx, this.roster, this.meUid, 'overlay');
   }
 
   private renderTitle(): void {
@@ -278,9 +282,11 @@ export class App {
     const f = this.finish;
     const line = f.kind === 'sending' ? 'ENVIANDO...' : f.kind === 'error' ? 'ERRO AO ENVIAR PONTOS'
       : f.kind === 'done' && f.position ? `RANKING ${SERVER_NAME}: #${f.position}` : '';
-    if (line) drawText(ctx, line, 160, 138, f.kind === 'error' ? C.red : C.lilac, 1, 'center');
+    if (line) drawText(ctx, line, 160, 136, f.kind === 'error' ? C.red : C.lilac, 1, 'center');
+    const pos = callPosition(this.roster, this.meUid);
+    if (pos) drawText(ctx, `${pos}º NA CALL`, 160, 147, C.gold, 1, 'center');
     if (this.time - this.gameOverAt >= GAMEOVER_LOCK_S && f.kind !== 'sending' && Math.floor(this.time * 2) % 2 === 0) {
-      drawText(ctx, 'TOQUE PARA JOGAR', 160, 154, C.white, 1, 'center');
+      drawText(ctx, 'TOQUE PARA JOGAR', 160, 158, C.white, 1, 'center');
     }
     if (this.services) button(ctx, RANKING_BTN, 'RANKING');
     else if (this.notice) drawText(ctx, this.notice, 160, 180, C.red, 1, 'center');

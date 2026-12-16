@@ -8,7 +8,7 @@ export type Env = {
   ASSETS: Fetcher;
   DISCORD_CLIENT_ID: string;
   DISCORD_CLIENT_SECRET: string;
-  TRUPE_GUILD_ID: string;
+  GUILD_ID: string;
 };
 
 let discord: DiscordHttp | null = null;
@@ -22,7 +22,7 @@ export default {
     return handle(req, {
       repo: new D1Repo(env.DB),
       discord,
-      env: { TRUPE_GUILD_ID: env.TRUPE_GUILD_ID },
+      env: { GUILD_ID: env.GUILD_ID },
       now: () => Date.now(),
       randomSeed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
     });

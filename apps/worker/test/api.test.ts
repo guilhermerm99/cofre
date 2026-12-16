@@ -4,10 +4,10 @@ import { handle, type Deps } from '../src/api';
 import { MemoryRepo } from '../src/repo';
 import type { DiscordClient, Player } from '../src/types';
 
-const TRUPE = 'g-trupe';
+const GUILD = 'g-laricos';
 const users: Record<string, { player: Player; guilds: string[] }> = {
-  tok_a: { player: { user_id: 'a', username: 'alice', avatar: null }, guilds: [TRUPE, 'x'] },
-  tok_b: { player: { user_id: 'b', username: 'bob', avatar: null }, guilds: [TRUPE] },
+  tok_a: { player: { user_id: 'a', username: 'alice', avatar: null }, guilds: [GUILD, 'x'] },
+  tok_b: { player: { user_id: 'b', username: 'bob', avatar: null }, guilds: [GUILD] },
   tok_out: { player: { user_id: 'o', username: 'outsider', avatar: null }, guilds: ['x'] },
 };
 
@@ -40,7 +40,7 @@ beforeEach(() => {
   repo = new MemoryRepo();
   discord = new FakeDiscord();
   clock = 1_000_000;
-  deps = { repo, discord, env: { TRUPE_GUILD_ID: TRUPE }, now: () => clock, randomSeed: () => 4242 };
+  deps = { repo, discord, env: { GUILD_ID: GUILD }, now: () => clock, randomSeed: () => 4242 };
 });
 
 const call = async (method: string, path: string, token?: string, body?: unknown) => {
@@ -74,7 +74,7 @@ describe('autenticação', () => {
     expect((await call('POST', '/api/runs')).status).toBe(401);
     expect((await call('POST', '/api/runs', 'tok_zzz')).status).toBe(401);
   });
-  test('fora da Trupe dá 403', async () => {
+  test('fora do servidor dá 403', async () => {
     expect((await call('GET', '/api/leaderboard', 'tok_out')).status).toBe(403);
   });
   test('identidade fica em cache por 5 min', async () => {

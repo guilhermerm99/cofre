@@ -38,3 +38,17 @@ describe('DiscordHttp', () => {
     expect(await d.guildIds('x')).toBeNull();
   });
 });
+
+test('sem fetch injetado, chama o fetch global sem vínculo de this (exigência do runtime Workers)', async () => {
+  const original = globalThis.fetch;
+  // Simula o fetch do Workers: lança "Illegal invocation" se chamado com outro `this`.
+  globalThis.fetch = function (this: unknown, ..._args: unknown[]) {
+    if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation');
+    return Promise.resolve(new Response(JSON.stringify({ access_token: 'T' }), { status: 200 }));
+  } as typeof fetch;
+  try {
+    expect(await new DiscordHttp('c', 's').exchangeCode('x')).toEqual({ access_token: 'T' });
+  } finally {
+    globalThis.fetch = original;
+  }
+});

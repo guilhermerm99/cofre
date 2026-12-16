@@ -77,3 +77,13 @@ describe('rng', () => {
     expect(a()).not.toBe(b());
   });
 });
+
+describe('wrap360 rápido', () => {
+  test('igual ao cálculo com % bit a bit', () => {
+    const ref = (a: number) => { const r = a % 360; return r < 0 ? r + 360 : r === 0 ? 0 : r; };
+    const rnd = mulberry32(9);
+    const samples = [0, -0, 360, -360, 720, -720, 359.9999999, -1e-12, 1e-12, 719.999, -359.999, 1e6, -1e6];
+    for (let i = 0; i < 200000; i++) samples.push((rnd() - 0.5) * 2000);
+    for (const a of samples) expect(Object.is(wrap360(a), ref(a))).toBe(true);
+  });
+});

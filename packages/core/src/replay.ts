@@ -1,4 +1,4 @@
-import { createGame, step } from './sim';
+import { createGame, stepQuiet } from './sim';
 
 export type ReplayResult =
   | { ok: true; score: number; safes: number; ticks: number }
@@ -19,7 +19,7 @@ export function replay(seed: number, pressTicks: readonly number[], maxTicks: nu
     if (s.tick >= maxTicks) return { ok: false, reason: 'too_long' };
     const pressed = pressTicks[next] === s.tick + 1;
     if (pressed) next++;
-    step(s, pressed);
+    stepQuiet(s, pressed);
   }
   if (next !== pressTicks.length) return { ok: false, reason: 'bad_ticks' };
   return { ok: true, score: s.score, safes: s.safes, ticks: s.tick };

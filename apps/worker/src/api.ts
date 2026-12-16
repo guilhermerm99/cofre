@@ -1,4 +1,5 @@
 import { DT, replay } from '@cofre/core';
+import { recordMessage, type RecordMessage } from './records';
 import type { DiscordClient, Player, Repo, Run } from './types';
 
 export type Deps = {
@@ -7,6 +8,8 @@ export type Deps = {
   env: { GUILD_ID: string };
   now: () => number;
   randomSeed: () => number;
+  /** Posta o aviso de novo 1º lugar no canal (opcional; ausente = aviso desligado). */
+  announce?: (msg: RecordMessage) => void;
 };
 
 const IDENTITY_TTL_MS = 5 * 60_000;
@@ -109,8 +112,15 @@ async function finishRun(req: Request, runId: string, deps: Deps): Promise<Respo
     if (!wrote) return reread();
     throw new HttpError(422, error ?? 'invalid');
   }
+  // Topo lido antes da gravação. Duas finalizações simultâneas podem ler o mesmo topo; cada uma
+  // anuncia no máximo uma vez, com o que leu (aceito no design).
+  const [prevTop] = deps.announce ? await deps.repo.leaderboard(1) : [];
   const wrote = await deps.repo.finishRun(run.id, { score: result.score, safes: result.safes, status: 'done', presses_hash: hash }, now);
   if (!wrote) return reread();
+  if (deps.announce) {
+    const msg = recordMessage(prevTop ?? null, player, result.score, result.safes);
+    if (msg) deps.announce(msg);
+  }
   const { position } = await deps.repo.rankOf(player.user_id);
   return json(200, { score: result.score, safes: result.safes, position });
 }

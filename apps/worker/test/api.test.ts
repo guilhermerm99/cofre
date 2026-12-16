@@ -102,6 +102,33 @@ describe('runs', () => {
   });
 });
 
+describe('aviso de recorde', () => {
+  test('partida que passa o topo chama announce uma vez', async () => {
+    const msgs: unknown[] = [];
+    deps.announce = (m) => msgs.push(m);
+    await playAndFinish('tok_a', 2);
+    expect(msgs).toHaveLength(1); // inaugura
+    const best = await playAndFinish('tok_b', 8);
+    expect(best.fin.status).toBe(200);
+    expect(msgs).toHaveLength(2);
+    expect((msgs[1] as { content: string }).content).toContain('<@b>');
+    expect((msgs[1] as { content: string }).content).toContain('<@a> perdeu o posto');
+  });
+  test('abaixo do topo, reenvio idempotente e partida rejeitada não anunciam', async () => {
+    const msgs: unknown[] = [];
+    deps.announce = (m) => msgs.push(m);
+    const top = await playAndFinish('tok_a', 8);
+    expect(msgs).toHaveLength(1);
+    await playAndFinish('tok_b', 1);
+    await call('POST', `/api/runs/${top.start.json.runId}/finish`, 'tok_a', { presses: top.p.presses });
+    const start = await call('POST', '/api/runs', 'tok_b');
+    const p = play(start.json.seed, 12);
+    clock += 500; // rápido demais: rejeitada
+    await call('POST', `/api/runs/${start.json.runId}/finish`, 'tok_b', { presses: p.presses });
+    expect(msgs).toHaveLength(1);
+  });
+});
+
 describe('finish', () => {
   test('partida válida entra no ranking', async () => {
     const { p, fin } = await playAndFinish('tok_a', 6);

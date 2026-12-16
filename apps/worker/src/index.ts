@@ -1,5 +1,6 @@
-import type { D1Database, Fetcher } from '@cloudflare/workers-types';
+import type { D1Database, ExecutionContext, Fetcher } from '@cloudflare/workers-types';
 import { handle } from './api';
+import type { RecordMessage } from './records';
 import { D1Repo } from './d1repo';
 import { DiscordHttp } from './discordHttp';
 
@@ -9,12 +10,13 @@ export type Env = {
   DISCORD_CLIENT_ID: string;
   DISCORD_CLIENT_SECRET: string;
   GUILD_ID: string;
+  RECORD_WEBHOOK_URL?: string;
 };
 
 let discord: DiscordHttp | null = null;
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req as never) as unknown as Response;
     // Instância reaproveitada no isolate para o cache de identidade da API funcionar entre requests.
@@ -25,6 +27,17 @@ export default {
       env: { GUILD_ID: env.GUILD_ID },
       now: () => Date.now(),
       randomSeed: () => crypto.getRandomValues(new Uint32Array(1))[0]!,
+      announce: env.RECORD_WEBHOOK_URL ? (msg) => ctx.waitUntil(postWebhook(env.RECORD_WEBHOOK_URL!, msg)) : undefined,
     });
   },
 };
+
+/** Envia ao webhook do canal; falha só gera log e nunca afeta a partida. */
+async function postWebhook(url: string, msg: RecordMessage): Promise<void> {
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) });
+    if (!res.ok) console.warn(`webhook de recorde respondeu ${res.status}`);
+  } catch (e) {
+    console.warn(`webhook de recorde falhou: ${String(e)}`);
+  }
+}

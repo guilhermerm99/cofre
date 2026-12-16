@@ -10,11 +10,18 @@ export class DiscordHttp implements DiscordClient {
   ) {}
 
   private async getJson<T>(url: string, init?: RequestInit): Promise<T | null> {
+    const path = new URL(url).pathname;
     try {
       const res = await this.fetchFn(url, init);
-      if (!res.ok) return null;
+      if (!res.ok) {
+        // Só status e corpo de erro do Discord (ex.: {"error":"invalid_client"}); nunca tokens ou segredos.
+        const body = (await res.text().catch(() => '')).slice(0, 300);
+        console.warn(`discord ${path} respondeu ${res.status}: ${body}`);
+        return null;
+      }
       return (await res.json()) as T;
-    } catch {
+    } catch (e) {
+      console.warn(`discord ${path} falhou: ${String(e)}`);
       return null;
     }
   }

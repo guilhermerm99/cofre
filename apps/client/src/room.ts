@@ -9,6 +9,8 @@ export type ClientMsg = { type: 'state'; status: PlayerStatus; score: number; sa
 
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 10_000;
+/** Sinal de vida para a sala tirar do placar quem caiu sem fechar a conexão. */
+const PING_EVERY_MS = 20_000;
 
 export type RoomOptions = {
   getTicket(): Promise<string>;
@@ -28,6 +30,7 @@ export class RoomClient {
   private last: ClientMsg | null = null;
   private attempt = 0;
   private timer: unknown = null;
+  private pingTimer: unknown = null;
   private stopped = false;
   private readonly WS: typeof WebSocket;
   private readonly setTimer: (fn: () => void, ms: number) => unknown;
@@ -53,6 +56,7 @@ export class RoomClient {
     this.stopped = true;
     if (this.timer !== null) this.clearTimer(this.timer);
     this.timer = null;
+    this.stopPing();
     const ws = this.ws;
     this.ws = null;
     if (ws) { ws.onclose = null; ws.close(); }
@@ -73,6 +77,7 @@ export class RoomClient {
     ws.onopen = () => {
       this.attempt = 0;
       if (this.last) ws.send(JSON.stringify(this.last));
+      this.schedulePing(ws);
     };
     ws.onmessage = (e: MessageEvent | { data: string }) => {
       try {
@@ -83,10 +88,24 @@ export class RoomClient {
     ws.onclose = () => {
       if (this.ws !== ws) return;
       this.ws = null;
+      this.stopPing();
       this.opts.onRoster([]);
       this.scheduleReconnect();
     };
     ws.onerror = () => { /* o close vem em seguida e cuida da reconexão */ };
+  }
+
+  private schedulePing(ws: WebSocket): void {
+    this.pingTimer = this.setTimer(() => {
+      if (this.ws !== ws || ws.readyState !== this.WS.OPEN) return;
+      ws.send('ping');
+      this.schedulePing(ws);
+    }, PING_EVERY_MS);
+  }
+
+  private stopPing(): void {
+    if (this.pingTimer !== null) this.clearTimer(this.pingTimer);
+    this.pingTimer = null;
   }
 
   private scheduleReconnect(): void {

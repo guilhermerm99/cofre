@@ -14,6 +14,8 @@ export type Screen = 'title' | 'starting' | 'playing' | 'gameover' | 'ranking';
 
 const W = 320, H = 240;
 const POP_S = 0.8;
+export const POP_Y = 26;
+export const POP_SCALE = 2;
 const FLASH_S = 0.3;
 const IDLE_SPEED = 40;
 const GAMEOVER_LOCK_S = 0.8;
@@ -253,7 +255,7 @@ export class App {
     });
 
     if (this.screen === 'playing' && this.pop && this.time < this.pop.until) {
-      drawText(ctx, this.pop.text, 160, 26, this.pop.color, 2, 'center');
+      drawText(ctx, this.pop.text, 160, POP_Y, this.pop.color, POP_SCALE, 'center');
     }
     if (this.screen === 'title' || this.screen === 'starting') this.renderTitle();
     if (this.screen === 'gameover') this.renderGameOver();

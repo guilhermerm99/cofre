@@ -17,3 +17,11 @@ test('sem posição se ainda jogando, fora da lista ou sozinho', () => {
   expect(callPosition(r, null)).toBeNull();
   expect(callPosition([p('a', 'over', 5)], 'a')).toBeNull();
 });
+
+import { OVERLAY_Y } from '../src/render/board';
+import { POP_SCALE, POP_Y } from '../src/screens';
+import { GLYPH_H } from '../src/render/font';
+
+test('placar sobreposto fica abaixo do texto de aviso (TOO LATE, PERFECT...)', () => {
+  expect(OVERLAY_Y).toBeGreaterThanOrEqual(POP_Y + GLYPH_H * POP_SCALE + 2);
+});

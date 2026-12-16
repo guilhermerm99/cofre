@@ -21,7 +21,7 @@ beforeAll(async () => {
     compatibilityDate: '2026-08-01',
     d1Databases: ['DB'],
     durableObjects: { ROOM: { className: 'Room', useSQLite: true } },
-    bindings: { DISCORD_CLIENT_ID: 'c', DISCORD_CLIENT_SECRET: SECRET, GUILD_ID: 'g' },
+    bindings: { DISCORD_CLIENT_ID: 'c', DISCORD_CLIENT_SECRET: SECRET, GUILD_ID: 'g', ROOM_STALE_MS: '300' },
   });
   key = await deriveTicketKey(SECRET);
 }, 30_000);
@@ -29,8 +29,8 @@ afterAll(async () => { await mf?.dispose(); });
 
 type Msg = { type: string; players: { uid: string; status: string; score: number }[] };
 
-async function connect(uid: string, room = 'call-1') {
-  const ticket = await signTicket(key, { uid, name: uid, avatar: null, room, exp: Date.now() + 60_000 });
+async function connect(uid: string, room = 'call-1', exp = Date.now() + 60_000) {
+  const ticket = await signTicket(key, { uid, name: uid, avatar: null, room, exp });
   const res = await mf.dispatchFetch(`http://x/api/room/${room}/ws?ticket=${encodeURIComponent(ticket)}`, { headers: { Upgrade: 'websocket' } });
   const ws = res.webSocket;
   if (!ws) throw new Error(`sem websocket: ${res.status}`);
@@ -60,6 +60,35 @@ describe('sala (Durable Object)', () => {
     expect(after.players.map((p) => p.uid)).toEqual(['b']);
     b.ws.close(1000, 'bye');
   });
+
+  test('mesma pessoa em duas abas aparece uma vez', async () => {
+    const a1 = await connect('a', 'call-dup');
+    const a2 = await connect('a', 'call-dup');
+    const b = await connect('b', 'call-dup');
+    const r = await b.until((m) => m.players.length >= 2);
+    expect(r.players.map((p) => p.uid).sort()).toEqual(['a', 'b']);
+    for (const c of [a1, a2, b]) c.ws.close(1000, 'bye');
+  });
+
+  test('ticket vencido dá 401', async () => {
+    await expect(connect('a', 'call-exp', Date.now() - 1)).rejects.toThrow('sem websocket: 401');
+  });
+
+  test('conexão que para de dar sinal sai do placar (fantasma)', async () => {
+    const ghost = await connect('ghost', 'call-ghost');
+    const b = await connect('b', 'call-ghost');
+    await b.until((m) => m.players.some((p) => p.uid === 'ghost'));
+    // b mantém o sinal com ping; o fantasma fica mudo (sem close), como um celular que perdeu a rede
+    const keep = setInterval(() => b.ws.send('ping'), 50);
+    try {
+      const r = await b.until((m) => !m.players.some((p) => p.uid === 'ghost'));
+      expect(r.players.map((p) => p.uid)).toEqual(['b']);
+    } finally {
+      clearInterval(keep);
+      b.ws.close(1000, 'bye');
+      try { ghost.ws.close(1000, 'bye'); } catch { /* já fechado pelo servidor */ }
+    }
+  }, 10_000);
 
   test('ticket inválido ou de outra sala dá 401 sem abrir websocket', async () => {
     const good = await signTicket(key, { uid: 'a', name: 'a', avatar: null, room: 'call-1', exp: Date.now() + 60_000 });

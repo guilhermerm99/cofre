@@ -83,6 +83,17 @@ describe('RoomClient', () => {
     for (let i = 0; i < 6; i++) { seen.push(timers.at(-1)!.ms); timers.at(-1)!.fn(); await flush(); }
     expect(seen).toEqual([1000, 2000, 4000, 8000, 10000, 10000]);
   });
+  test('manda ping a cada 20 s enquanto conectado', async () => {
+    const rc = make(); rc.start(); await flush();
+    FakeWS.all[0]!.open();
+    const ping = timers.find((t) => t.ms === 20_000)!;
+    expect(ping).toBeTruthy();
+    ping.fn();
+    expect(FakeWS.all[0]!.sent).toContain('ping');
+    expect(timers.filter((t) => t.ms === 20_000)).toHaveLength(2); // reagendou
+    rc.stop();
+  });
+
   test('stop cancela a reconexão', async () => {
     const rc = make(); rc.start(); await flush();
     FakeWS.all[0]!.open();

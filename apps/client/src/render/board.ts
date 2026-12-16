@@ -7,6 +7,8 @@ const SKULL = ['.#####.', '#######', '#.#.#.#', '#######', '.#.#.#.', '.#####.']
 const MINI_HEART = ['##.##', '#####', '.###.', '..#..'];
 const NAME_CHARS = 10;
 const OVERLAY_MAX = 4;
+/** Topo do placar sobreposto: abaixo do texto de aviso do jogo (y 26 a 40). */
+export const OVERLAY_Y = 44;
 
 function sprite(ctx: CanvasRenderingContext2D, rows: string[], x: number, y: number, color: string): void {
   ctx.fillStyle = color;
@@ -55,7 +57,7 @@ export function drawBoard(ctx: CanvasRenderingContext2D, roster: RosterEntry[], 
   }
   const rows = roster.slice(0, OVERLAY_MAX);
   const w = 104, h = 6 + rows.length * 10;
-  const x = 320 - w - 4, y = 26;
+  const x = 320 - w - 4, y = OVERLAY_Y;
   ctx.fillStyle = 'rgba(22,11,11,0.78)';
   ctx.fillRect(x, y, w, h);
   rows.forEach((p, i) => {

@@ -1,6 +1,6 @@
 import { DiscordSDK } from '@discord/embedded-app-sdk';
 
-export type DiscordSession = { token: string; reauth: () => Promise<string> };
+export type DiscordSession = { token: string; reauth: () => Promise<string>; instanceId: string; userId: string | null };
 
 /** O Discord abre a Activity com `frame_id` na query string; fora dele estamos no modo dev. */
 export function insideDiscord(): boolean {
@@ -19,6 +19,7 @@ export async function initDiscord(): Promise<DiscordSession | null> {
   const sdk = new DiscordSDK(clientId);
   await sdk.ready();
 
+  let userId: string | null = null;
   const login = async (): Promise<string> => {
     const { code } = await sdk.commands.authorize({
       client_id: clientId,
@@ -34,10 +35,11 @@ export async function initDiscord(): Promise<DiscordSession | null> {
     });
     if (!res.ok) throw new Error(`troca de token falhou: ${res.status}`);
     const { access_token } = (await res.json()) as { access_token: string };
-    await sdk.commands.authenticate({ access_token });
+    const auth = await sdk.commands.authenticate({ access_token });
+    userId = auth?.user?.id ?? userId;
     return access_token;
   };
 
   const token = await login();
-  return { token, reauth: login };
+  return { token, reauth: login, instanceId: sdk.instanceId, get userId() { return userId; } };
 }

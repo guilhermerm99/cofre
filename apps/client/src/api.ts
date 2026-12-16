@@ -53,6 +53,12 @@ export class ApiClient implements Services {
     return this.request('POST', '/runs');
   }
 
+  /** Ticket de 60 s para abrir o WebSocket da sala da call. */
+  async roomTicket(instanceId: string): Promise<string> {
+    const r = await this.request<{ ticket: string }>('POST', '/room-ticket', { instanceId });
+    return r.ticket;
+  }
+
   leaderboard(): Promise<Leaderboard> {
     return this.request('GET', '/leaderboard');
   }

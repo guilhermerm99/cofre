@@ -1,6 +1,7 @@
 import { ApiClient } from './api';
 import { Sfx } from './audio';
-import { initDiscord } from './discord';
+import { initDiscord, type DiscordSession } from './discord';
+import { RoomClient, type RosterEntry } from './room';
 import { bindInput } from './input';
 import { App } from './screens';
 import type { Services } from './services';
@@ -8,7 +9,7 @@ import { fitViewport, type Viewport } from './viewport';
 
 const W = 320, H = 240;
 
-export function boot(services: Services | null, notice: string | null = null): void {
+export function boot(services: Services | null, notice: string | null = null, onReady?: (app: App) => void): void {
   const view = document.getElementById('screen') as HTMLCanvasElement;
   const viewCtx = view.getContext('2d')!;
   const low = document.createElement('canvas');
@@ -18,6 +19,7 @@ export function boot(services: Services | null, notice: string | null = null): v
 
   const app = new App(lowCtx, new Sfx(), services, notice);
   if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
+  onReady?.(app);
   let vp: Viewport = fitViewport(W, H);
 
   const resize = () => {
@@ -68,10 +70,24 @@ function loginErrorCode(e: unknown): string {
   return raw.toUpperCase().normalize('NFD').replace(/[^A-Z0-9 :.\-\/]/g, '').slice(0, 34) || 'ERRO NO LOGIN';
 }
 
+/** Conecta na sala da call; falhas só deixam o placar vazio. */
+function joinRoom(app: App, api: ApiClient, session: DiscordSession): void {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const room = new RoomClient({
+    getTicket: () => api.roomTicket(session.instanceId),
+    url: (t) => `${scheme}://${location.host}/.proxy/api/room/${encodeURIComponent(session.instanceId)}/ws?ticket=${encodeURIComponent(t)}`,
+    onRoster: (players: RosterEntry[]) => app.setRoster(players, session.userId),
+  });
+  app.setRoom(room);
+  room.start();
+}
+
 async function start(): Promise<void> {
   try {
     const session = await initDiscord();
-    boot(session ? new ApiClient({ token: session.token, reauth: session.reauth }) : null);
+    if (!session) return boot(null);
+    const api = new ApiClient({ token: session.token, reauth: session.reauth });
+    boot(api, null, (app) => joinRoom(app, api, session));
   } catch (e) {
     console.error('login no Discord falhou', e);
     boot(null, `SEM RANKING: ${loginErrorCode(e)}`);

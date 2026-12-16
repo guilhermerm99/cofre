@@ -6,6 +6,7 @@ import { drawDial } from './render/dial';
 import { drawText, textWidth } from './render/font';
 import { drawHud } from './render/hud';
 import { C } from './render/palette';
+import type { ClientMsg, PlayerStatus, RosterEntry } from './room';
 import type { Leaderboard, Services } from './services';
 
 export type Screen = 'title' | 'starting' | 'playing' | 'gameover' | 'ranking';
@@ -54,6 +55,7 @@ export class App {
   private message: string | null = null;
   private readonly notice: string | null;
   private img: ImageData;
+  private room: Pick<{ send(m: ClientMsg): void }, 'send'> | null = null;
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -63,6 +65,30 @@ export class App {
   ) {
     this.img = ctx.createImageData(W, H);
     this.notice = notice;
+  }
+
+  /** Liga o envio do estado da partida para a sala da call (placar ao vivo). */
+  setRoom(room: { send(m: ClientMsg): void } | null): void {
+    this.room = room;
+    this.sendRoom(this.screen === 'playing' ? 'playing' : this.game?.over ? 'over' : 'menu');
+  }
+
+  /** Jogadores da sala (placar ao vivo) e o id do jogador local. */
+  roster: RosterEntry[] = [];
+  meUid: string | null = null;
+  setRoster(players: RosterEntry[], meUid: string | null): void {
+    this.roster = players;
+    this.meUid = meUid;
+  }
+
+  private sendRoom(status: PlayerStatus): void {
+    const g = this.game;
+    this.room?.send({
+      type: 'state', status,
+      score: status === 'menu' || !g ? 0 : g.score,
+      safes: status === 'menu' || !g ? 0 : g.safes,
+      lives: status === 'menu' || !g ? 3 : g.lives,
+    });
   }
 
   update(dt: number): void {
@@ -123,6 +149,7 @@ export class App {
     this.newRecord = false;
     this.finish = { kind: 'none' };
     this.screen = 'playing';
+    this.sendRoom('playing');
   }
 
   private onStep(pressed: boolean): void {
@@ -130,7 +157,12 @@ export class App {
     if (!g || g.over) return;
     if (pressed) this.presses.push(g.tick + 1);
     this.prevNeedle = g.needle;
-    for (const e of step(g, pressed)) this.onEvent(e);
+    let changed = false;
+    for (const e of step(g, pressed)) {
+      this.onEvent(e);
+      if (e.type !== 'tick30' && e.type !== 'gameOver') changed = true;
+    }
+    if (changed && !g.over) this.sendRoom('playing');
   }
 
   private onEvent(e: GameEvent): void {
@@ -153,6 +185,7 @@ export class App {
 
   private onGameOver(score: number): void {
     this.sfx.gameOver();
+    this.sendRoom('over');
     this.screen = 'gameover';
     this.gameOverAt = this.time;
     if (score > this.hi) { this.hi = score; this.newRecord = true; saveHi(score); }

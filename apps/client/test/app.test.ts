@@ -72,3 +72,18 @@ test('ponteiro desenhado é interpolado entre os dois últimos passos', async ()
   expect(app.game!.needle).toBe(cur);
   expect(app.displayNeedle()).toBeCloseTo(prev + (cur - prev) * 0.5, 5);
 });
+
+test('envia o estado da partida para a sala nos eventos', async () => {
+  const svc = services();
+  const app = new App(fakeCtx, silent, svc.s);
+  const sent: { status: string; score: number; lives: number }[] = [];
+  app.setRoom({ send: (m) => sent.push(m) });
+  expect(sent.at(-1)).toMatchObject({ status: 'menu' });
+  app.press(160, 60);
+  await flush();
+  expect(sent.at(-1)).toMatchObject({ status: 'playing', score: 0, lives: 3 });
+  await playToEnd(app, 2);
+  const playing = sent.filter((m) => m.status === 'playing');
+  expect(playing.length).toBeGreaterThanOrEqual(3); // início + 2 acertos (+ erros)
+  expect(sent.at(-1)).toMatchObject({ status: 'over', score: app.game!.score, lives: 0 });
+});

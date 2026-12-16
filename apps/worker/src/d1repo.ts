@@ -36,11 +36,13 @@ export class D1Repo implements Repo {
     return (await this.db.prepare(`SELECT * FROM runs WHERE id = ?1`).bind(id).first<Run>()) ?? null;
   }
 
-  async finishRun(id: string, r: FinishResult, now: number): Promise<void> {
-    await this.db
-      .prepare(`UPDATE runs SET score = ?2, safes = ?3, status = ?4, presses_hash = ?5, finished_at = ?6 WHERE id = ?1`)
+  async finishRun(id: string, r: FinishResult, now: number): Promise<boolean> {
+    const res = await this.db
+      .prepare(`UPDATE runs SET score = ?2, safes = ?3, status = ?4, presses_hash = ?5, finished_at = ?6
+                WHERE id = ?1 AND status = 'open'`)
       .bind(id, r.score, r.safes, r.status, r.presses_hash, now)
       .run();
+    return res.meta.changes > 0;
   }
 
   async countRunsSince(userId: string, since: number): Promise<number> {

@@ -24,7 +24,8 @@ export interface Repo {
   /** Marca as runs abertas do usuário como `abandoned` e abre uma nova. */
   openRun(userId: string, seed: number, now: number): Promise<Run>;
   getRun(id: string): Promise<Run | null>;
-  finishRun(id: string, result: FinishResult, now: number): Promise<void>;
+  /** Grava o resultado só se a run ainda estiver `open`. Devolve false se ela já não estava aberta. */
+  finishRun(id: string, result: FinishResult, now: number): Promise<boolean>;
   countRunsSince(userId: string, since: number): Promise<number>;
   /** Melhor pontuação de cada jogador entre runs `done`, maior primeiro. */
   leaderboard(limit: number): Promise<Entry[]>;

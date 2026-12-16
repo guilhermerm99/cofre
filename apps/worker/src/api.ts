@@ -78,6 +78,13 @@ async function finished(run: Run, deps: Deps) {
   return { score: run.score, safes: run.safes, position };
 }
 
+/** Run que não está mais aberta: reenvio idêntico de uma run `done` é idempotente; o resto é conflito. */
+async function alreadyClosed(run: Run, hash: string, deps: Deps): Promise<Response> {
+  if (run.status === 'done' && run.presses_hash === hash) return json(200, await finished(run, deps));
+  if (run.status === 'done') throw new HttpError(409, 'already_finished');
+  throw new HttpError(409, `run_${run.status}`);
+}
+
 async function finishRun(req: Request, runId: string, deps: Deps): Promise<Response> {
   const player = await authenticate(req, deps);
   const presses = parsePresses(await readJson(req));
@@ -86,12 +93,7 @@ async function finishRun(req: Request, runId: string, deps: Deps): Promise<Respo
   if (run.user_id !== player.user_id) throw new HttpError(403, 'not_your_run');
 
   const hash = await sha256Hex(presses.join(','));
-  if (run.status === 'done') {
-    // Reenvio após falha de rede: idempotente se o payload for o mesmo.
-    if (run.presses_hash === hash) return json(200, await finished(run, deps));
-    throw new HttpError(409, 'already_finished');
-  }
-  if (run.status !== 'open') throw new HttpError(409, `run_${run.status}`);
+  if (run.status !== 'open') return alreadyClosed(run, hash, deps);
 
   const now = deps.now();
   const result = replay(run.seed, presses, MAX_TICKS);
@@ -99,11 +101,16 @@ async function finishRun(req: Request, runId: string, deps: Deps): Promise<Respo
   if (!result.ok) error = result.reason;
   else if (result.ticks * DT > (now - run.started_at) / 1000 + DURATION_SLACK_S) error = 'too_fast';
 
+  // A gravação é condicional (só se ainda `open`): se outra requisição fechou a run no meio da
+  // validação, responde a partir do estado gravado em vez de sobrescrevê-lo.
+  const reread = async () => alreadyClosed((await deps.repo.getRun(run.id)) ?? run, hash, deps);
   if (error || !result.ok) {
-    await deps.repo.finishRun(run.id, { score: null, safes: null, status: 'rejected', presses_hash: hash }, now);
+    const wrote = await deps.repo.finishRun(run.id, { score: null, safes: null, status: 'rejected', presses_hash: hash }, now);
+    if (!wrote) return reread();
     throw new HttpError(422, error ?? 'invalid');
   }
-  await deps.repo.finishRun(run.id, { score: result.score, safes: result.safes, status: 'done', presses_hash: hash }, now);
+  const wrote = await deps.repo.finishRun(run.id, { score: result.score, safes: result.safes, status: 'done', presses_hash: hash }, now);
+  if (!wrote) return reread();
   const { position } = await deps.repo.rankOf(player.user_id);
   return json(200, { score: result.score, safes: result.safes, position });
 }

@@ -39,6 +39,17 @@ export function describeRepo(name: string, factory: () => Promise<Repo>) {
       expect(await repo.getRun(r.id)).toMatchObject({ status: 'done', score: 50, safes: 1, presses_hash: 'x', finished_at: 99 });
     });
 
+    test('finishRun só grava run aberta', async () => {
+      const r1 = await repo.openRun('a', 1, 10);
+      await repo.openRun('a', 2, 20);
+      expect(await repo.finishRun(r1.id, { score: 9, safes: 0, status: 'done', presses_hash: 'x' }, 30)).toBe(false);
+      expect((await repo.getRun(r1.id))!.status).toBe('abandoned');
+      const r2 = await repo.openRun('a', 3, 40);
+      expect(await repo.finishRun(r2.id, { score: 9, safes: 0, status: 'done', presses_hash: 'x' }, 50)).toBe(true);
+      expect(await repo.finishRun(r2.id, { score: 1, safes: 0, status: 'done', presses_hash: 'y' }, 60)).toBe(false);
+      expect((await repo.getRun(r2.id))!.score).toBe(9);
+    });
+
     test('countRunsSince conta só do usuário e na janela', async () => {
       await repo.openRun('a', 1, 10);
       await repo.openRun('a', 1, 20);

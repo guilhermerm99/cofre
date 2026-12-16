@@ -153,6 +153,22 @@ describe('finish', () => {
       expect((await call('POST', `/api/runs/${start.json.runId}/finish`, 'tok_a', body)).status).toBe(400);
     }
   });
+  test('run abandonada durante a validação não volta a ser done', async () => {
+    const start = await call('POST', '/api/runs', 'tok_a');
+    const p = play(start.json.seed, 3);
+    clock += Math.ceil(p.seconds * 1000);
+    // simula um POST /runs concorrente chegando entre a leitura e a gravação do finish
+    const realGet = repo.getRun.bind(repo);
+    let raced = false;
+    repo.getRun = async (id) => {
+      const r = await realGet(id);
+      if (!raced) { raced = true; await repo.openRun('a', 1, clock); }
+      return r;
+    };
+    const r = await call('POST', `/api/runs/${start.json.runId}/finish`, 'tok_a', { presses: p.presses });
+    expect(r.status).toBe(409);
+    expect((await realGet(start.json.runId))!.status).toBe('abandoned');
+  });
   test('ranking mostra o melhor de cada um', async () => {
     await playAndFinish('tok_a', 2);
     const best = await playAndFinish('tok_a', 8);

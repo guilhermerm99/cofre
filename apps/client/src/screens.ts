@@ -89,6 +89,8 @@ export class App {
   }
 
   private async start(): Promise<void> {
+    // Abrir uma run nova abandona a anterior no servidor: não começa enquanto o resultado ainda é enviado.
+    if (this.finish.kind === 'sending') return;
     this.message = null;
     let seed: number;
     if (this.services) {
@@ -223,7 +225,7 @@ export class App {
     const line = f.kind === 'sending' ? 'ENVIANDO...' : f.kind === 'error' ? 'ERRO AO ENVIAR PONTOS'
       : f.kind === 'done' && f.position ? `RANKING DA TRUPE: #${f.position}` : '';
     if (line) drawText(ctx, line, 160, 138, f.kind === 'error' ? C.red : C.lilac, 1, 'center');
-    if (this.time - this.gameOverAt >= GAMEOVER_LOCK_S && Math.floor(this.time * 2) % 2 === 0) {
+    if (this.time - this.gameOverAt >= GAMEOVER_LOCK_S && f.kind !== 'sending' && Math.floor(this.time * 2) % 2 === 0) {
       drawText(ctx, 'TOQUE PARA JOGAR', 160, 154, C.white, 1, 'center');
     }
     if (this.services) button(ctx, RANKING_BTN, 'RANKING');

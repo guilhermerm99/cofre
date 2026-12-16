@@ -24,9 +24,11 @@ export class MemoryRepo implements Repo {
     return r ? { ...r } : null;
   }
 
-  async finishRun(id: string, result: FinishResult, now: number): Promise<void> {
+  async finishRun(id: string, result: FinishResult, now: number): Promise<boolean> {
     const r = this.runs.get(id);
-    if (r) Object.assign(r, result, { finished_at: now });
+    if (!r || r.status !== 'open') return false;
+    Object.assign(r, result, { finished_at: now });
+    return true;
   }
 
   async countRunsSince(userId: string, since: number): Promise<number> {

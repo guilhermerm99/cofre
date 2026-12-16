@@ -1,6 +1,7 @@
 import type { D1Database, ExecutionContext, Fetcher } from '@cloudflare/workers-types';
 import { handle } from './api';
 import type { RecordMessage } from './records';
+import { deriveTicketKey } from './ticket';
 import { D1Repo } from './d1repo';
 import { DiscordHttp } from './discordHttp';
 
@@ -14,6 +15,7 @@ export type Env = {
 };
 
 let discord: DiscordHttp | null = null;
+let ticketKey: Promise<CryptoKey> | null = null;
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -21,7 +23,9 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req as never) as unknown as Response;
     // Instância reaproveitada no isolate para o cache de identidade da API funcionar entre requests.
     discord ??= new DiscordHttp(env.DISCORD_CLIENT_ID, env.DISCORD_CLIENT_SECRET);
+    ticketKey ??= deriveTicketKey(env.DISCORD_CLIENT_SECRET);
     return handle(req, {
+      ticketKey: await ticketKey,
       repo: new D1Repo(env.DB),
       discord,
       env: { GUILD_ID: env.GUILD_ID },

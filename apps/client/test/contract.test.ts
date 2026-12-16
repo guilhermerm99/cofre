@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { DT, createGame, inZone, step } from '@cofre/core';
 import { handle } from '../../worker/src/api';
 import { MemoryRepo } from '../../worker/src/repo';
+import { deriveTicketKey } from '../../worker/src/ticket';
 import { ApiClient } from '../src/api';
 
 // Contrato cliente↔servidor: ApiClient falando com o handler real do Worker (sem rede).
@@ -17,6 +18,7 @@ test('fluxo completo: abrir run, jogar, finalizar e ver ranking', async () => {
     env: { GUILD_ID: 'laricos' },
     now: () => clock,
     randomSeed: () => 99,
+    ticketKey: await deriveTicketKey('k'),
   };
   const fetchFn = (async (url: string, init?: RequestInit) =>
     handle(new Request(`https://activity${String(url).replace('/.proxy', '')}`, init), deps)) as unknown as typeof fetch;

@@ -6,7 +6,9 @@ export class DiscordHttp implements DiscordClient {
   constructor(
     private readonly clientId: string,
     private readonly clientSecret: string,
-    private readonly fetchFn: typeof fetch = fetch,
+    // Chamado via arrow: no Workers, `fetch` guardado como propriedade e chamado como método lança
+    // "Illegal invocation" por causa do `this`.
+    private readonly fetchFn: typeof fetch = (input, init) => fetch(input, init),
   ) {}
 
   private async getJson<T>(url: string, init?: RequestInit): Promise<T | null> {

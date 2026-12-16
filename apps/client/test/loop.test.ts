@@ -43,3 +43,18 @@ describe('FixedLoop', () => {
     expect(loop.advance(Number.NaN)).toBe(0);
   });
 });
+
+describe('FixedLoop.alpha (fração do próximo passo, para interpolar o desenho)', () => {
+  test('reflete o tempo que sobrou no acumulador', () => {
+    const { loop } = make();
+    loop.advance(0.005);
+    expect(loop.alpha).toBeCloseTo(0.005 * 120);
+    loop.advance(0.005); // 0,010 s: 1 passo, sobra 0,001667
+    expect(loop.alpha).toBeCloseTo((0.01 - 1 / 120) * 120);
+  });
+  test('fica em [0,1) e zera depois do descarte por dt enorme', () => {
+    const { loop } = make();
+    loop.advance(5);
+    expect(loop.alpha).toBe(0);
+  });
+});

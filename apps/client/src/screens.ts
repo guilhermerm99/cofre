@@ -1,5 +1,6 @@
 import { createGame, step, type GameEvent, type GameState } from '@cofre/core';
 import type { Sfx } from './audio';
+import { lerpAngle } from './interp';
 import { FixedLoop } from './loop';
 import { drawDial } from './render/dial';
 import { drawText, textWidth } from './render/font';
@@ -39,6 +40,8 @@ export class App {
   private runId: string | null = null;
   private loop = new FixedLoop((p) => this.onStep(p));
   private time = 0;
+  /** Posição do ponteiro antes do último passo, para interpolar o desenho. */
+  private prevNeedle = 0;
   private idleNeedle = 0;
   private pop: Pop | null = null;
   private flashUntil = 0;
@@ -112,6 +115,7 @@ export class App {
       seed = (Math.random() * 2 ** 32) >>> 0;
     }
     this.game = createGame(seed);
+    this.prevNeedle = this.game.needle;
     this.presses = [];
     this.loop.reset();
     this.pop = null;
@@ -125,6 +129,7 @@ export class App {
     const g = this.game;
     if (!g || g.over) return;
     if (pressed) this.presses.push(g.tick + 1);
+    this.prevNeedle = g.needle;
     for (const e of step(g, pressed)) this.onEvent(e);
   }
 
@@ -173,6 +178,18 @@ export class App {
 
   // ---------- desenho ----------
 
+  /**
+   * Ângulo do ponteiro para desenhar. A simulação anda em passos de 1/120 s, mas o monitor pode
+   * rodar a 60, 75, 144 Hz...; desenhar só o último passo faz o ponteiro parar e saltar. Interpolar
+   * entre os dois últimos passos deixa o movimento contínuo (atraso visual de no máximo um passo).
+   */
+  displayNeedle(): number {
+    const g = this.game;
+    if (!g) return this.idleNeedle;
+    if (this.screen !== 'playing') return g.needle;
+    return lerpAngle(this.prevNeedle, g.needle, this.loop.alpha);
+  }
+
   render(): void {
     const { ctx } = this;
     ctx.fillStyle = C.bg;
@@ -183,7 +200,7 @@ export class App {
     const playing = this.screen === 'playing' || this.screen === 'gameover';
     this.img.data.fill(0);
     drawDial(this.img, {
-      needle: playing && g ? g.needle : this.idleNeedle,
+      needle: playing && g ? this.displayNeedle() : this.idleNeedle,
       zoneCentre: this.screen === 'playing' && g ? g.zoneCentre : null,
       zoneWidth: g?.zoneWidth ?? 0,
       flash: Math.max(0, (this.flashUntil - this.time) / FLASH_S),

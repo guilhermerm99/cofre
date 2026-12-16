@@ -58,3 +58,17 @@ test('não inicia outra partida enquanto o resultado anterior ainda está sendo 
   expect(svc.calls.start).toBe(2);
   expect(app.screen).toBe('playing');
 });
+
+test('ponteiro desenhado é interpolado entre os dois últimos passos', async () => {
+  const svc = services();
+  const app = new App(fakeCtx, silent, svc.s);
+  app.press(160, 60);
+  await flush();
+  app.update(1 / 120);           // 1 passo
+  const prev = app.game!.needle;
+  app.update(1 / 120);           // mais 1 passo
+  const cur = app.game!.needle;
+  app.update(0.5 / 120);         // meio passo acumulado, sem passo novo
+  expect(app.game!.needle).toBe(cur);
+  expect(app.displayNeedle()).toBeCloseTo(prev + (cur - prev) * 0.5, 5);
+});

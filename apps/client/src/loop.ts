@@ -33,6 +33,11 @@ export class FixedLoop {
     return steps;
   }
 
+  /** Fração [0,1) já acumulada rumo ao próximo passo; usada para interpolar o desenho entre passos. */
+  get alpha(): number {
+    return Math.min(this.acc * (1 / DT), 0.999999);
+  }
+
   reset(): void {
     this.acc = 0;
     this.pendingPress = false;

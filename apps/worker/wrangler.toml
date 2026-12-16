@@ -11,11 +11,11 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "cofre"
-database_id = "SUBSTITUIR_PELO_ID_DO_D1"
+database_id = "1b1521b0-d7ef-47c7-8813-b9af994d1bcc"
 migrations_dir = "migrations"
 
-# Segredos (wrangler secret put): DISCORD_CLIENT_SECRET
-# Variáveis: definidas em [vars] ou no painel
+# Segredo DISCORD_CLIENT_SECRET: definido no painel da Cloudflare (Settings > Variables and Secrets)
+# ou com `wrangler secret put`. Nunca no repositório.
 [vars]
-DISCORD_CLIENT_ID = ""
-TRUPE_GUILD_ID = ""
+DISCORD_CLIENT_ID = "1582627448787443845"
+TRUPE_GUILD_ID = "1389695424947945624"

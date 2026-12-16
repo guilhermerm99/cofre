@@ -30,8 +30,17 @@ describe('DiscordHttp', () => {
     const f = fakeFetch({ '/users/@me/guilds': ok([{ id: 'g1' }, { id: 'g2' }]) });
     expect(await new DiscordHttp('c', 's', f.fn).guildIds('T')).toEqual(['g1', 'g2']);
   });
+  test('429 e 5xx lançam DiscordUnavailable; 401 vira null', async () => {
+    const { DiscordUnavailable } = await import('../src/discordHttp');
+    for (const status of [429, 500, 502]) {
+      const f = fakeFetch({ '/users/@me': new Response('{}', { status }) });
+      await expect(new DiscordHttp('c', 's', f.fn).me('x')).rejects.toBeInstanceOf(DiscordUnavailable);
+    }
+    const f = fakeFetch({ '/users/@me': new Response('{}', { status: 401 }) });
+    expect(await new DiscordHttp('c', 's', f.fn).me('x')).toBeNull();
+  });
   test('respostas não-2xx viram null', async () => {
-    const f = fakeFetch({});
+    const f = fakeFetch({ '/oauth2/token': new Response('{}', { status: 400 }), '/users/@me': new Response('{}', { status: 401 }), '/users/@me/guilds': new Response('{}', { status: 401 }) });
     const d = new DiscordHttp('c', 's', f.fn);
     expect(await d.exchangeCode('x')).toBeNull();
     expect(await d.me('x')).toBeNull();

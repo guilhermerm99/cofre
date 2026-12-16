@@ -1,4 +1,5 @@
 import { createGame, step, type GameEvent, type GameState } from '@cofre/core';
+import { ApiError } from './api';
 import type { Sfx } from './audio';
 import { lerpAngle } from './interp';
 import { FixedLoop } from './loop';
@@ -96,6 +97,11 @@ export class App {
     });
   }
 
+  /** Mensagem mostrada na tela inicial quando a última tentativa de iniciar falhou. */
+  get startError(): string | null {
+    return this.message;
+  }
+
   update(dt: number): void {
     this.time += Math.min(Math.max(dt, 0), 1);
     if (this.screen === 'playing') this.loop.advance(dt);
@@ -136,9 +142,9 @@ export class App {
         const run = await this.services.startRun();
         this.runId = run.runId;
         seed = run.seed;
-      } catch {
+      } catch (e) {
         this.screen = 'title';
-        this.message = 'ERRO AO CONECTAR';
+        this.message = startErrorMessage(e);
         return;
       }
     } else {
@@ -313,6 +319,17 @@ export class App {
     }
     drawText(ctx, 'TOQUE PARA VOLTAR', 160, 226, C.grey, 1, 'center');
   }
+}
+
+/** Texto curto (só caracteres da fonte bitmap) para a falha ao iniciar uma partida. */
+function startErrorMessage(e: unknown): string {
+  if (e instanceof ApiError) {
+    if (e.status === 429) return 'MUITAS PARTIDAS: ESPERE UM POUCO';
+    if (e.status === 503) return 'DISCORD INSTAVEL: TENTE DE NOVO';
+    if (e.status === 403) return 'SO PARA MEMBROS DO LARICOS CLUB';
+    return `ERRO ${e.status} AO INICIAR`;
+  }
+  return 'SEM CONEXAO COM O SERVIDOR';
 }
 
 // ---------- helpers de desenho ----------

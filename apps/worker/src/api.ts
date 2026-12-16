@@ -4,7 +4,7 @@ import type { DiscordClient, Player, Repo, Run } from './types';
 export type Deps = {
   repo: Repo;
   discord: DiscordClient;
-  env: { TRUPE_GUILD_ID: string };
+  env: { GUILD_ID: string };
   now: () => number;
   randomSeed: () => number;
 };
@@ -43,7 +43,7 @@ async function authenticate(req: Request, deps: Deps): Promise<Player> {
     if (!player) { cache.delete(token); throw new HttpError(401, 'unauthorized'); }
     const guilds = await deps.discord.guildIds(token);
     if (!guilds) throw new HttpError(401, 'unauthorized');
-    id = { player, member: guilds.includes(deps.env.TRUPE_GUILD_ID), at: now };
+    id = { player, member: guilds.includes(deps.env.GUILD_ID), at: now };
     cache.set(token, id);
     if (id.member) await deps.repo.upsertPlayer(player, now);
   }

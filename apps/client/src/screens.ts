@@ -16,6 +16,8 @@ const IDLE_SPEED = 40;
 const GAMEOVER_LOCK_S = 0.8;
 const RANKING_BTN = { x: 123, y: 176, w: 74, h: 18 };
 const HI_KEY = 'cofre.hi';
+/** Nome do servidor como aparece no jogo (a fonte bitmap não tem o símbolo ™). */
+const SERVER_NAME = 'LARICOS CLUB';
 
 type Pop = { text: string; color: string; until: number };
 type FinishState =
@@ -225,7 +227,7 @@ export class App {
     if (this.newRecord) drawText(ctx, 'NOVO RECORDE!', 160, 124, C.gold, 1, 'center');
     const f = this.finish;
     const line = f.kind === 'sending' ? 'ENVIANDO...' : f.kind === 'error' ? 'ERRO AO ENVIAR PONTOS'
-      : f.kind === 'done' && f.position ? `RANKING DA TRUPE: #${f.position}` : '';
+      : f.kind === 'done' && f.position ? `RANKING ${SERVER_NAME}: #${f.position}` : '';
     if (line) drawText(ctx, line, 160, 138, f.kind === 'error' ? C.red : C.lilac, 1, 'center');
     if (this.time - this.gameOverAt >= GAMEOVER_LOCK_S && f.kind !== 'sending' && Math.floor(this.time * 2) % 2 === 0) {
       drawText(ctx, 'TOQUE PARA JOGAR', 160, 154, C.white, 1, 'center');
@@ -236,7 +238,7 @@ export class App {
 
   private renderRanking(): void {
     const { ctx } = this;
-    drawText(ctx, 'RANKING DA TRUPE', 160, 12, C.gold, 2, 'center');
+    drawText(ctx, `RANKING ${SERVER_NAME}`, 160, 12, C.gold, 2, 'center');
     if (this.boardError) drawText(ctx, 'ERRO AO CARREGAR', 160, 110, C.red, 1, 'center');
     else if (!this.board) drawText(ctx, 'CARREGANDO...', 160, 110, C.white, 1, 'center');
     else if (this.board.top.length === 0) drawText(ctx, 'NINGUEM JOGOU AINDA', 160, 110, C.white, 1, 'center');

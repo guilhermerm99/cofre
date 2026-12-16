@@ -12,9 +12,9 @@ test('fluxo completo: abrir run, jogar, finalizar e ver ranking', async () => {
     discord: {
       exchangeCode: async () => null,
       me: async (t: string) => (t === 'T' ? { user_id: 'u1', username: 'gui', avatar: null } : null),
-      guildIds: async () => ['trupe'],
+      guildIds: async () => ['laricos'],
     },
-    env: { TRUPE_GUILD_ID: 'trupe' },
+    env: { GUILD_ID: 'laricos' },
     now: () => clock,
     randomSeed: () => 99,
   };

@@ -21,4 +21,4 @@ migrations_dir = "migrations"
 # ou com `wrangler secret put`. Nunca no repositório.
 [vars]
 DISCORD_CLIENT_ID = "1582627448787443845"
-TRUPE_GUILD_ID = "1389695424947945624"
+GUILD_ID = "1389695424947945624"

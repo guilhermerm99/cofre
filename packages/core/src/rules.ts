@@ -12,6 +12,15 @@ export const ZONE_OFFSET_MAX = 300;
 export const PERFECT_FRACTION = 0.18;
 
 export function wrap360(a: number): number {
+  // Caminho rápido para o caso comum (a em [-360, 720)): a subtração/soma de 360 é exata nessa faixa
+  // (lema de Sterbenz), então o resultado é bit a bit igual ao do `%`, só que bem mais barato.
+  if (a >= 0) {
+    if (a < 360) return a === 0 ? 0 : a;
+    if (a < 720) return a - 360;
+  } else if (a >= -360) {
+    const r = a + 360;
+    return r === 360 ? 0 : r;
+  }
   const r = a % 360;
   return r < 0 ? r + 360 : r === 0 ? 0 : r;
 }

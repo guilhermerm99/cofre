@@ -46,3 +46,12 @@ describe('replay', () => {
     expect(replay(7, p.presses, p.ticks - 1)).toEqual({ ok: false, reason: 'too_long' });
   });
 });
+
+describe('replay rápido', () => {
+  test('coincide com a simulação passo a passo em 200 partidas variadas', () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const p = playScripted(seed, seed % 23);
+      expect(replay(seed, p.presses, 1e7)).toEqual({ ok: true, score: p.score, safes: p.safes, ticks: p.ticks });
+    }
+  });
+});

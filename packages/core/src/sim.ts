@@ -58,11 +58,24 @@ export function createGame(seed: number): GameState {
 export function step(s: GameState, pressed: boolean): GameEvent[] {
   if (s.over) return [];
   const events: GameEvent[] = [];
-
   const before = s.needle;
+  advance(s, pressed, events);
+  if (Math.floor(before / 30) !== Math.floor(s.needle / 30)) events.unshift({ type: 'tick30' });
+  return events;
+}
+
+/**
+ * Mesmo passo que `step`, sem montar a lista de eventos. Usado pelo replay do servidor, onde o
+ * custo por tick importa (limite de CPU do Worker). Faz exatamente as mesmas operações de ponto
+ * flutuante, na mesma ordem, então o estado resultante é idêntico ao de `step`.
+ */
+export function stepQuiet(s: GameState, pressed: boolean): void {
+  if (!s.over) advance(s, pressed, null);
+}
+
+function advance(s: GameState, pressed: boolean, events: GameEvent[] | null): void {
   s.needle = wrap360(s.needle + s.dir * s.speed * DT);
   s.tick++;
-  if (Math.floor(before / 30) !== Math.floor(s.needle / 30)) events.push({ type: 'tick30' });
 
   const nowIn = inZone(s.needle, s.zoneCentre, s.zoneWidth);
   if (pressed) {
@@ -73,10 +86,9 @@ export function step(s: GameState, pressed: boolean): GameEvent[] {
   } else {
     s.wasInZone = nowIn;
   }
-  return events;
 }
 
-function crack(s: GameState, events: GameEvent[]): void {
+function crack(s: GameState, events: GameEvent[] | null): void {
   const perfect = isPerfect(s.needle, s.zoneCentre, s.zoneWidth);
   s.perfectStreak = perfect ? s.perfectStreak + 1 : 0;
   const mult = multiplierFor(s.perfectStreak);
@@ -84,14 +96,14 @@ function crack(s: GameState, events: GameEvent[]): void {
   s.score += points;
   s.clicks++;
   s.clicksThisSafe++;
-  events.push({ type: 'hit', points, perfect, mult });
+  events?.push({ type: 'hit', points, perfect, mult });
 
   if (s.clicksThisSafe >= CLICKS_PER_SAFE) {
     s.safes++;
     s.clicksThisSafe = 0;
     const bonus = safeBonus(s.safes);
     s.score += bonus;
-    events.push({ type: 'safeOpened', safes: s.safes, bonus });
+    events?.push({ type: 'safeOpened', safes: s.safes, bonus });
   }
 
   s.dir = s.dir === 1 ? -1 : 1;
@@ -100,13 +112,13 @@ function crack(s: GameState, events: GameEvent[]): void {
   placeZone(s);
 }
 
-function penalise(s: GameState, events: GameEvent[], type: 'miss' | 'tooLate'): void {
+function penalise(s: GameState, events: GameEvent[] | null, type: 'miss' | 'tooLate'): void {
   s.lives--;
   s.perfectStreak = 0;
-  events.push({ type });
+  events?.push({ type });
   if (s.lives <= 0) {
     s.over = true;
-    events.push({ type: 'gameOver', score: s.score, safes: s.safes });
+    events?.push({ type: 'gameOver', score: s.score, safes: s.safes });
     return;
   }
   placeZone(s);

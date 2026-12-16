@@ -4,6 +4,7 @@ import { initDiscord } from './discord';
 import { bindInput } from './input';
 import { App } from './screens';
 import type { Services } from './services';
+import { fitViewport, type Viewport } from './viewport';
 
 const W = 320, H = 240;
 
@@ -17,17 +18,13 @@ export function boot(services: Services | null, notice: string | null = null): v
 
   const app = new App(lowCtx, new Sfx(), services, notice);
   if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
-  let scale = 1, ox = 0, oy = 0;
-  let scanlines: CanvasPattern | null = null;
+  let vp: Viewport = fitViewport(W, H);
 
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
     view.width = Math.round(window.innerWidth * dpr);
     view.height = Math.round(window.innerHeight * dpr);
-    scale = Math.max(1, Math.floor(Math.min(view.width / W, view.height / H)));
-    ox = Math.floor((view.width - W * scale) / 2);
-    oy = Math.floor((view.height - H * scale) / 2);
-    scanlines = makeScanlines(viewCtx, scale);
+    vp = fitViewport(view.width, view.height);
   };
   resize();
   window.addEventListener('resize', resize);
@@ -36,7 +33,7 @@ export function boot(services: Services | null, notice: string | null = null): v
     const r = view.getBoundingClientRect();
     const px = ((cx - r.left) / r.width) * view.width;
     const py = ((cy - r.top) / r.height) * view.height;
-    return [(px - ox) / scale, (py - oy) / scale];
+    return [((px - vp.x) / vp.width) * W, ((py - vp.y) / vp.height) * H];
   }, (x, y) => app.press(x, y));
 
   let last = performance.now();
@@ -45,28 +42,24 @@ export function boot(services: Services | null, notice: string | null = null): v
     last = t;
     app.render();
     viewCtx.imageSmoothingEnabled = false;
-    viewCtx.fillStyle = '#160b0b';
+    viewCtx.fillStyle = '#3b0c14';
     viewCtx.fillRect(0, 0, view.width, view.height);
-    viewCtx.drawImage(low, ox, oy, W * scale, H * scale);
-    if (scanlines) {
-      viewCtx.fillStyle = scanlines;
-      viewCtx.fillRect(ox, oy, W * scale, H * scale);
-    }
+    viewCtx.drawImage(low, vp.x, vp.y, vp.width, vp.height);
+    drawScanlines(viewCtx, vp);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 }
 
-/** Faixas horizontais escuras, uma por linha lógica, imitando um CRT. */
-function makeScanlines(ctx: CanvasRenderingContext2D, scale: number): CanvasPattern | null {
-  if (scale < 2) return null;
-  const tile = document.createElement('canvas');
-  tile.width = 1;
-  tile.height = scale;
-  const t = tile.getContext('2d')!;
-  t.fillStyle = 'rgba(0,0,0,0.22)';
-  t.fillRect(0, scale - Math.max(1, Math.floor(scale / 3)), 1, Math.max(1, Math.floor(scale / 3)));
-  return ctx.createPattern(tile, 'repeat');
+/** Uma faixa escura no pé de cada linha lógica, imitando um CRT (só quando a escala permite). */
+function drawScanlines(ctx: CanvasRenderingContext2D, vp: Viewport): void {
+  if (vp.scale < 2) return;
+  const lineH = Math.max(1, Math.round(vp.scale / 3));
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  for (let row = 1; row <= H; row++) {
+    const y = vp.y + Math.round((row * vp.height) / H) - lineH;
+    ctx.fillRect(vp.x, y, vp.width, lineH);
+  }
 }
 
 async function start(): Promise<void> {

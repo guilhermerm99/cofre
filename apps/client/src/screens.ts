@@ -4,14 +4,18 @@ import { lerpAngle } from './interp';
 import { FixedLoop } from './loop';
 import { drawDial } from './render/dial';
 import { drawText, textWidth } from './render/font';
+import { callPosition, drawBoard } from './render/board';
 import { drawHud } from './render/hud';
 import { C } from './render/palette';
+import type { ClientMsg, PlayerStatus, RosterEntry } from './room';
 import type { Leaderboard, Services } from './services';
 
 export type Screen = 'title' | 'starting' | 'playing' | 'gameover' | 'ranking';
 
 const W = 320, H = 240;
 const POP_S = 0.8;
+export const POP_Y = 26;
+export const POP_SCALE = 2;
 const FLASH_S = 0.3;
 const IDLE_SPEED = 40;
 const GAMEOVER_LOCK_S = 0.8;
@@ -54,6 +58,7 @@ export class App {
   private message: string | null = null;
   private readonly notice: string | null;
   private img: ImageData;
+  private room: Pick<{ send(m: ClientMsg): void }, 'send'> | null = null;
 
   constructor(
     private readonly ctx: CanvasRenderingContext2D,
@@ -63,6 +68,32 @@ export class App {
   ) {
     this.img = ctx.createImageData(W, H);
     this.notice = notice;
+  }
+
+  /** Liga o envio do estado da partida para a sala da call (placar ao vivo). */
+  setRoom(room: { send(m: ClientMsg): void } | null): void {
+    this.room = room;
+    this.sendRoom(this.screen === 'playing' ? 'playing' : this.game?.over ? 'over' : 'menu');
+  }
+
+  /** Jogadores da sala (placar ao vivo) e o id do jogador local. */
+  roster: RosterEntry[] = [];
+  meUid: string | null = null;
+  /** Definido pelo main conforme o espaço da tela. */
+  boardMode: 'side' | 'overlay' = 'overlay';
+  setRoster(players: RosterEntry[], meUid: string | null): void {
+    this.roster = players;
+    this.meUid = meUid;
+  }
+
+  private sendRoom(status: PlayerStatus): void {
+    const g = this.game;
+    this.room?.send({
+      type: 'state', status,
+      score: status === 'menu' || !g ? 0 : g.score,
+      safes: status === 'menu' || !g ? 0 : g.safes,
+      lives: status === 'menu' || !g ? 3 : g.lives,
+    });
   }
 
   update(dt: number): void {
@@ -123,6 +154,7 @@ export class App {
     this.newRecord = false;
     this.finish = { kind: 'none' };
     this.screen = 'playing';
+    this.sendRoom('playing');
   }
 
   private onStep(pressed: boolean): void {
@@ -130,7 +162,12 @@ export class App {
     if (!g || g.over) return;
     if (pressed) this.presses.push(g.tick + 1);
     this.prevNeedle = g.needle;
-    for (const e of step(g, pressed)) this.onEvent(e);
+    let changed = false;
+    for (const e of step(g, pressed)) {
+      this.onEvent(e);
+      if (e.type !== 'tick30' && e.type !== 'gameOver') changed = true;
+    }
+    if (changed && !g.over) this.sendRoom('playing');
   }
 
   private onEvent(e: GameEvent): void {
@@ -153,6 +190,7 @@ export class App {
 
   private onGameOver(score: number): void {
     this.sfx.gameOver();
+    this.sendRoom('over');
     this.screen = 'gameover';
     this.gameOverAt = this.time;
     if (score > this.hi) { this.hi = score; this.newRecord = true; saveHi(score); }
@@ -217,10 +255,11 @@ export class App {
     });
 
     if (this.screen === 'playing' && this.pop && this.time < this.pop.until) {
-      drawText(ctx, this.pop.text, 160, 26, this.pop.color, 2, 'center');
+      drawText(ctx, this.pop.text, 160, POP_Y, this.pop.color, POP_SCALE, 'center');
     }
     if (this.screen === 'title' || this.screen === 'starting') this.renderTitle();
     if (this.screen === 'gameover') this.renderGameOver();
+    if (this.boardMode === 'overlay') drawBoard(ctx, this.roster, this.meUid, 'overlay');
   }
 
   private renderTitle(): void {
@@ -245,9 +284,11 @@ export class App {
     const f = this.finish;
     const line = f.kind === 'sending' ? 'ENVIANDO...' : f.kind === 'error' ? 'ERRO AO ENVIAR PONTOS'
       : f.kind === 'done' && f.position ? `RANKING ${SERVER_NAME}: #${f.position}` : '';
-    if (line) drawText(ctx, line, 160, 138, f.kind === 'error' ? C.red : C.lilac, 1, 'center');
+    if (line) drawText(ctx, line, 160, 136, f.kind === 'error' ? C.red : C.lilac, 1, 'center');
+    const pos = callPosition(this.roster, this.meUid);
+    if (pos) drawText(ctx, `${pos}º NA CALL`, 160, 147, C.gold, 1, 'center');
     if (this.time - this.gameOverAt >= GAMEOVER_LOCK_S && f.kind !== 'sending' && Math.floor(this.time * 2) % 2 === 0) {
-      drawText(ctx, 'TOQUE PARA JOGAR', 160, 154, C.white, 1, 'center');
+      drawText(ctx, 'TOQUE PARA JOGAR', 160, 158, C.white, 1, 'center');
     }
     if (this.services) button(ctx, RANKING_BTN, 'RANKING');
     else if (this.notice) drawText(ctx, this.notice, 160, 180, C.red, 1, 'center');

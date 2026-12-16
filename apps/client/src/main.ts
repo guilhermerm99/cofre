@@ -1,14 +1,16 @@
 import { ApiClient } from './api';
 import { Sfx } from './audio';
-import { initDiscord } from './discord';
+import { initDiscord, type DiscordSession } from './discord';
+import { RoomClient, type RosterEntry } from './room';
 import { bindInput } from './input';
 import { App } from './screens';
 import type { Services } from './services';
-import { fitViewport, type Viewport } from './viewport';
+import { drawBoard } from './render/board';
+import { BOARD_W, boardLayout, fitViewport, type Viewport } from './viewport';
 
 const W = 320, H = 240;
 
-export function boot(services: Services | null, notice: string | null = null): void {
+export function boot(services: Services | null, notice: string | null = null, onReady?: (app: App) => void): void {
   const view = document.getElementById('screen') as HTMLCanvasElement;
   const viewCtx = view.getContext('2d')!;
   const low = document.createElement('canvas');
@@ -16,9 +18,16 @@ export function boot(services: Services | null, notice: string | null = null): v
   low.height = H;
   const lowCtx = low.getContext('2d')!;
 
+  const boardCanvas = document.createElement('canvas');
+  boardCanvas.width = BOARD_W;
+  boardCanvas.height = H;
+  const boardCtx = boardCanvas.getContext('2d')!;
   const app = new App(lowCtx, new Sfx(), services, notice);
   if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
+  onReady?.(app);
   let vp: Viewport = fitViewport(W, H);
+  /** Retângulo onde o jogo é desenhado (desloca para a esquerda quando o placar fica ao lado). */
+  let game: Viewport = vp;
 
   const resize = () => {
     const dpr = window.devicePixelRatio || 1;
@@ -33,19 +42,26 @@ export function boot(services: Services | null, notice: string | null = null): v
     const r = view.getBoundingClientRect();
     const px = ((cx - r.left) / r.width) * view.width;
     const py = ((cy - r.top) / r.height) * view.height;
-    return [((px - vp.x) / vp.width) * W, ((py - vp.y) / vp.height) * H];
+    return [((px - game.x) / game.width) * W, ((py - game.y) / game.height) * H];
   }, (x, y) => app.press(x, y));
 
   let last = performance.now();
   const frame = (t: number) => {
     app.update((t - last) / 1000);
     last = t;
+    const layout = app.roster.length >= 2 ? boardLayout(view.width, view.height, vp) : { mode: 'overlay' as const };
+    game = layout.mode === 'side' ? { ...vp, x: layout.gameX } : vp;
+    app.boardMode = layout.mode;
     app.render();
     viewCtx.imageSmoothingEnabled = false;
     viewCtx.fillStyle = '#3b0c14';
     viewCtx.fillRect(0, 0, view.width, view.height);
-    viewCtx.drawImage(low, vp.x, vp.y, vp.width, vp.height);
-    drawScanlines(viewCtx, vp);
+    viewCtx.drawImage(low, game.x, game.y, game.width, game.height);
+    drawScanlines(viewCtx, game);
+    if (layout.mode === 'side') {
+      drawBoard(boardCtx, app.roster, app.meUid, 'side');
+      viewCtx.drawImage(boardCanvas, layout.x, layout.y, layout.width, layout.height);
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -68,10 +84,24 @@ function loginErrorCode(e: unknown): string {
   return raw.toUpperCase().normalize('NFD').replace(/[^A-Z0-9 :.\-\/]/g, '').slice(0, 34) || 'ERRO NO LOGIN';
 }
 
+/** Conecta na sala da call; falhas só deixam o placar vazio. */
+function joinRoom(app: App, api: ApiClient, session: DiscordSession): void {
+  const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+  const room = new RoomClient({
+    getTicket: () => api.roomTicket(session.instanceId),
+    url: (t) => `${scheme}://${location.host}/.proxy/api/room/${encodeURIComponent(session.instanceId)}/ws?ticket=${encodeURIComponent(t)}`,
+    onRoster: (players: RosterEntry[]) => app.setRoster(players, session.userId),
+  });
+  app.setRoom(room);
+  room.start();
+}
+
 async function start(): Promise<void> {
   try {
     const session = await initDiscord();
-    boot(session ? new ApiClient({ token: session.token, reauth: session.reauth }) : null);
+    if (!session) return boot(null);
+    const api = new ApiClient({ token: session.token, reauth: session.reauth });
+    boot(api, null, (app) => joinRoom(app, api, session));
   } catch (e) {
     console.error('login no Discord falhou', e);
     boot(null, `SEM RANKING: ${loginErrorCode(e)}`);

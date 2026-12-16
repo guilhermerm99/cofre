@@ -58,6 +58,14 @@ VITE_DISCORD_CLIENT_ID=<client id> npm run deploy
 
 O `VITE_DISCORD_CLIENT_ID` entra no bundle durante o build. Se preferir, deixe o valor em `apps/client/.env`.
 
+## Aviso de recorde no canal
+
+Quando uma partida validada passa o 1º lugar, o Worker posta no canal configurado. Para ativar, crie um webhook no canal (Editar canal → Integrações → Webhooks) e cadastre a URL como secret `RECORD_WEBHOOK_URL` no Worker. Sem o secret, o aviso fica desligado.
+
+## Placar ao vivo da call
+
+Quem abre o Cofre pela mesma sessão de Activity entra numa sala (Durable Object `Room`, um por `instanceId`). O cliente pede um ticket de 60 s em `POST /api/room-ticket` e abre um WebSocket em `/api/room/:instanceId/ws?ticket=...`. Daí em diante, o cliente envia o estado da partida a cada evento, e a sala devolve a lista de jogadores para todos. Esses números servem só para exibição; o ranking continua validado por replay.
+
 ## Regras de validação da API
 
 - Só entram membros do servidor configurado em `GUILD_ID`. A filiação é conferida no Discord e fica em cache por 5 minutos.

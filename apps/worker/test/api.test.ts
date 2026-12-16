@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { DT, createGame, inZone, step } from '@cofre/core';
 import { handle, type Deps } from '../src/api';
 import { MemoryRepo } from '../src/repo';
+import { deriveTicketKey, verifyTicket } from '../src/ticket';
 import type { DiscordClient, Player } from '../src/types';
 
 const GUILD = 'g-laricos';
@@ -36,11 +37,11 @@ let discord: FakeDiscord;
 let clock: number;
 let deps: Deps;
 
-beforeEach(() => {
+beforeEach(async () => {
   repo = new MemoryRepo();
   discord = new FakeDiscord();
   clock = 1_000_000;
-  deps = { repo, discord, env: { GUILD_ID: GUILD }, now: () => clock, randomSeed: () => 4242 };
+  deps = { repo, discord, env: { GUILD_ID: GUILD }, now: () => clock, randomSeed: () => 4242, ticketKey: await deriveTicketKey('k') };
 });
 
 const call = async (method: string, path: string, token?: string, body?: unknown) => {
@@ -99,6 +100,51 @@ describe('runs', () => {
     expect((await call('POST', '/api/runs', 'tok_a')).status).toBe(429);
     clock += 3_600_000 + 1;
     expect((await call('POST', '/api/runs', 'tok_a')).status).toBe(200);
+  });
+});
+
+describe('room-ticket', () => {
+  test('sem token 401, fora do servidor 403', async () => {
+    expect((await call('POST', '/api/room-ticket', undefined, { instanceId: 'i1' })).status).toBe(401);
+    expect((await call('POST', '/api/room-ticket', 'tok_out', { instanceId: 'i1' })).status).toBe(403);
+  });
+  test('instanceId inválido dá 400', async () => {
+    for (const body of [{}, { instanceId: '' }, { instanceId: 'x'.repeat(101) }, { instanceId: 5 }]) {
+      expect((await call('POST', '/api/room-ticket', 'tok_a', body)).status).toBe(400);
+    }
+  });
+  test('ok devolve ticket verificável com o jogador', async () => {
+    const r = await call('POST', '/api/room-ticket', 'tok_a', { instanceId: 'i1' });
+    expect(r.status).toBe(200);
+    const c = await verifyTicket(deps.ticketKey, r.json.ticket, 'i1', clock);
+    expect(c).toMatchObject({ uid: 'a', name: 'alice', room: 'i1' });
+  });
+});
+
+describe('aviso de recorde', () => {
+  test('partida que passa o topo chama announce uma vez', async () => {
+    const msgs: unknown[] = [];
+    deps.announce = (m) => msgs.push(m);
+    await playAndFinish('tok_a', 2);
+    expect(msgs).toHaveLength(1); // inaugura
+    const best = await playAndFinish('tok_b', 8);
+    expect(best.fin.status).toBe(200);
+    expect(msgs).toHaveLength(2);
+    expect((msgs[1] as { content: string }).content).toContain('<@b>');
+    expect((msgs[1] as { content: string }).content).toContain('<@a> perdeu o posto');
+  });
+  test('abaixo do topo, reenvio idempotente e partida rejeitada não anunciam', async () => {
+    const msgs: unknown[] = [];
+    deps.announce = (m) => msgs.push(m);
+    const top = await playAndFinish('tok_a', 8);
+    expect(msgs).toHaveLength(1);
+    await playAndFinish('tok_b', 1);
+    await call('POST', `/api/runs/${top.start.json.runId}/finish`, 'tok_a', { presses: top.p.presses });
+    const start = await call('POST', '/api/runs', 'tok_b');
+    const p = play(start.json.seed, 12);
+    clock += 500; // rápido demais: rejeitada
+    await call('POST', `/api/runs/${start.json.runId}/finish`, 'tok_b', { presses: p.presses });
+    expect(msgs).toHaveLength(1);
   });
 });
 

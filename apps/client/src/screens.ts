@@ -49,8 +49,14 @@ export class App {
   private message: string | null = null;
   private img: ImageData;
 
-  constructor(private readonly ctx: CanvasRenderingContext2D, private readonly sfx: Sfx, private readonly services: Services | null) {
+  constructor(
+    private readonly ctx: CanvasRenderingContext2D,
+    private readonly sfx: Sfx,
+    private readonly services: Services | null,
+    notice: string | null = null,
+  ) {
     this.img = ctx.createImageData(W, H);
+    this.message = notice;
   }
 
   update(dt: number): void {

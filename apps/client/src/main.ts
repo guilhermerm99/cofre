@@ -1,11 +1,13 @@
+import { ApiClient } from './api';
 import { Sfx } from './audio';
+import { initDiscord } from './discord';
 import { bindInput } from './input';
 import { App } from './screens';
 import type { Services } from './services';
 
 const W = 320, H = 240;
 
-export function boot(services: Services | null): void {
+export function boot(services: Services | null, notice: string | null = null): void {
   const view = document.getElementById('screen') as HTMLCanvasElement;
   const viewCtx = view.getContext('2d')!;
   const low = document.createElement('canvas');
@@ -13,7 +15,7 @@ export function boot(services: Services | null): void {
   low.height = H;
   const lowCtx = low.getContext('2d')!;
 
-  const app = new App(lowCtx, new Sfx(), services);
+  const app = new App(lowCtx, new Sfx(), services, notice);
   if (import.meta.env.DEV) (window as unknown as { __app: App }).__app = app;
   let scale = 1, ox = 0, oy = 0;
   let scanlines: CanvasPattern | null = null;
@@ -67,4 +69,14 @@ function makeScanlines(ctx: CanvasRenderingContext2D, scale: number): CanvasPatt
   return ctx.createPattern(tile, 'repeat');
 }
 
-boot(null);
+async function start(): Promise<void> {
+  try {
+    const session = await initDiscord();
+    boot(session ? new ApiClient({ token: session.token, reauth: session.reauth }) : null);
+  } catch (e) {
+    console.error('login no Discord falhou', e);
+    boot(null, 'SEM RANKING: ERRO NO LOGIN');
+  }
+}
+
+void start();
